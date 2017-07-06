@@ -25,7 +25,8 @@
 #define LIST_NODE_NR (29)
 
 struct ptr_list {
-	int nr;
+	unsigned int nr:16;
+	unsigned int active:16;
 	struct ptr_list *prev;
 	struct ptr_list *next;
 	void *list[LIST_NODE_NR];
@@ -44,6 +45,7 @@ extern void concat_ptr_list(struct ptr_list *a, struct ptr_list **b);
 extern void __free_ptr_list(struct ptr_list **);
 extern int ptr_list_size(struct ptr_list *);
 extern int linearize_ptr_list(struct ptr_list *, void **, int);
+extern void die(const char *, ...);
 
 /*
  * Hey, who said that you can't do overloading in C?
@@ -158,6 +160,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 	CHECK_TYPE(head,ptr);								\
 	if (__head) {									\
 		do { int __nr;								\
+			__list->active++;							\
 			for (__nr = 0; __nr < __list->nr; __nr++) {			\
 				do {							\
 					ptr = PTR_ENTRY(__list,__nr);			\
@@ -167,6 +170,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 					} while (0);					\
 				} while (0);						\
 			}								\
+			__list->active--;							\
 		} while ((__list = __list->next) != __head);				\
 	}										\
 } while (0)
@@ -179,6 +183,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 		do { int __nr;								\
 			__list = __list->prev;						\
 			__nr = __list->nr;						\
+			__list->active++;							\
 			while (--__nr >= 0) {						\
 				do {							\
 					ptr = PTR_ENTRY(__list,__nr);			\
@@ -189,6 +194,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 					} while (0);					\
 				} while (0);						\
 			}								\
+			__list->active--;							\
 		} while (__list != __head);						\
 	}										\
 } while (0)
@@ -270,6 +276,9 @@ extern void split_ptr_list_head(struct ptr_list *);
 	DO_INSERT_CURRENT(new, ptr, __head##ptr, __list##ptr, __nr##ptr)
 
 #define DO_DELETE_CURRENT(ptr, __head, __list, __nr) do {				\
+	if (__list->active > 1)								\
+		die("%s:%d delete entry with %d parent using ",				\
+			       __FILE__, __LINE__, __list->active - 1);			\
 	void **__this = __list->list + __nr;						\
 	void **__last = __list->list + __list->nr - 1;					\
 	while (__this < __last) {							\
