@@ -169,14 +169,13 @@ static int bb_has_side_effects(struct basic_block *bb)
 		switch (insn->opcode) {
 		case OP_CALL:
 			/* FIXME! This should take "const" etc into account */
-			return 1;
 
 		case OP_STORE:
 		case OP_CONTEXT:
-			return 1;
 
 		case OP_ASM:
 			/* FIXME! This should take "volatile" etc into account */
+			RELEASE_PTR(insn);
 			return 1;
 
 		default:
@@ -390,16 +389,18 @@ static int find_dominating_parents(pseudo_t pseudo, struct instruction *insn,
 		FOR_EACH_PTR_REVERSE(parent->insns, one) {
 			int dominance;
 			if (one == insn)
-				goto no_dominance;
+				RELEASE_PTR(one, goto no_dominance);
 			dominance = dominates(pseudo, insn, one, local);
 			if (dominance < 0) {
 				if (one->opcode == OP_LOAD)
 					continue;
+				RELEASE_PTR(one);
+				RELEASE_PTR(parent);
 				return 0;
 			}
 			if (!dominance)
 				continue;
-			goto found_dominator;
+			RELEASE_PTR(one, goto found_dominator);
 		} END_FOR_EACH_PTR_REVERSE(one);
 no_dominance:
 		if (parent->generation == generation)
@@ -407,7 +408,7 @@ no_dominance:
 		parent->generation = generation;
 
 		if (!find_dominating_parents(pseudo, insn, parent, generation, dominators, local))
-			return 0;
+			RELEASE_PTR(parent, return 0);
 		continue;
 
 found_dominator:
@@ -478,7 +479,7 @@ static int find_dominating_stores(pseudo_t pseudo, struct instruction *insn,
 	FOR_EACH_PTR(bb->insns, one) {
 		int dominance;
 		if (one == insn)
-			goto found;
+			RELEASE_PTR(one, goto found);
 		dominance = dominates(pseudo, insn, one, local);
 		if (dominance < 0) {
 			/* Ignore partial load dominators */
@@ -556,26 +557,29 @@ static void kill_dead_stores(pseudo_t pseudo, unsigned long generation, struct b
 			if (local)
 				continue;
 			if (opcode == OP_CALL)
-				return;
+				RELEASE_PTR(insn, return);
 			continue;
 		}
 		if (insn->src == pseudo) {
 			if (opcode == OP_LOAD)
-				return;
+				RELEASE_PTR(insn, return);
 			kill_store(insn);
 			continue;
 		}
 		if (local)
 			continue;
 		if (insn->src->type != PSEUDO_SYM)
-			return;
+			RELEASE_PTR(insn, return);
 	} END_FOR_EACH_PTR_REVERSE(insn);
 
 	FOR_EACH_PTR(bb->parents, parent) {
 		struct basic_block *child;
 		FOR_EACH_PTR(parent->children, child) {
-			if (child && child != bb)
+			if (child && child != bb) {
+				RELEASE_PTR(child);
+				RELEASE_PTR(parent);
 				return;
+			}
 		} END_FOR_EACH_PTR(child);
 		kill_dead_stores(pseudo, generation, parent, local);
 	} END_FOR_EACH_PTR(parent);
@@ -611,9 +615,9 @@ static void kill_dominated_stores(pseudo_t pseudo, struct instruction *insn,
 		if (!dominance)
 			continue;
 		if (dominance < 0)
-			return;
+			RELEASE_PTR(one, return);
 		if (one->opcode == OP_LOAD)
-			return;
+			RELEASE_PTR(one, return);
 		kill_store(one);
 	} END_FOR_EACH_PTR_REVERSE(one);
 
@@ -625,8 +629,11 @@ static void kill_dominated_stores(pseudo_t pseudo, struct instruction *insn,
 	FOR_EACH_PTR(bb->parents, parent) {
 		struct basic_block *child;
 		FOR_EACH_PTR(parent->children, child) {
-			if (child && child != bb)
+			if (child && child != bb) {
+				RELEASE_PTR(child);
+				RELEASE_PTR(parent);
 				return;
+			}
 		} END_FOR_EACH_PTR(child);
 		kill_dominated_stores(pseudo, insn, generation, parent, local, found);
 	} END_FOR_EACH_PTR(parent);
@@ -688,7 +695,7 @@ static void simplify_one_symbol(struct entrypoint *ep, struct symbol *sym)
 			if (!insn->bb)
 				continue;
 			mod |= MOD_ADDRESSABLE;
-			goto external_visibility;
+			RELEASE_PTR(pu, goto external_visibility);
 		case OP_NOP:
 		case OP_SNOP:
 		case OP_LNOP:
@@ -909,7 +916,7 @@ static void vrfy_bb_in_list(struct basic_block *bb, struct basic_block_list *lis
 
 		FOR_EACH_PTR(list, tmp) {
 			if (bb == tmp)
-				return;
+				RELEASE_PTR(tmp, return);
 		} END_FOR_EACH_PTR(tmp);
 		assert(no_bb_in_list);
 	}
@@ -1001,12 +1008,12 @@ void pack_basic_blocks(struct entrypoint *ep)
 				replace = rewrite_branch_bb(bb, first);
 				if (replace) {
 					kill_bb(bb);
-					goto no_merge;
+					RELEASE_PTR(first, goto no_merge);
 				}
 			}
 			/* fallthrough */
 			default:
-				goto out;
+				RELEASE_PTR(first, goto out);
 			}
 		} END_FOR_EACH_PTR(first);
 
@@ -1018,7 +1025,7 @@ out:
 		FOR_EACH_PTR(bb->parents, parent) {
 			if (last) {
 				if (last != parent)
-					goto no_merge;
+					RELEASE_PTR(parent, goto no_merge);
 				continue;
 			}
 			last = parent;
@@ -1033,7 +1040,7 @@ out:
 		 */
 		FOR_EACH_PTR(parent->children, child) {
 			if (child != bb)
-				goto no_merge;
+				RELEASE_PTR(child, goto no_merge);
 		} END_FOR_EACH_PTR(child);
 
 		/*

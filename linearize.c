@@ -792,7 +792,7 @@ pseudo_t value_pseudo(long long val)
 
 	FOR_EACH_PTR(*list, pseudo) {
 		if (pseudo->value == val)
-			return pseudo;
+			RELEASE_PTR(pseudo, return pseudo);
 	} END_FOR_EACH_PTR(pseudo);
 
 	pseudo = __alloc_pseudo(0);

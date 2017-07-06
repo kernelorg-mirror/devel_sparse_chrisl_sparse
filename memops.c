@@ -30,16 +30,18 @@ static int find_dominating_parents(pseudo_t pseudo, struct instruction *insn,
 		FOR_EACH_PTR_REVERSE(parent->insns, one) {
 			int dominance;
 			if (one == insn)
-				goto no_dominance;
+				RELEASE_PTR(one, goto no_dominance);
 			dominance = dominates(pseudo, insn, one, local);
 			if (dominance < 0) {
 				if (one->opcode == OP_LOAD)
 					continue;
+				RELEASE_PTR(one);
+				RELEASE_PTR(parent);
 				return 0;
 			}
 			if (!dominance)
 				continue;
-			goto found_dominator;
+			RELEASE_PTR(one, goto found_dominator);
 		} END_FOR_EACH_PTR_REVERSE(one);
 no_dominance:
 		if (parent->generation == generation)
@@ -47,7 +49,7 @@ no_dominance:
 		parent->generation = generation;
 
 		if (!find_dominating_parents(pseudo, insn, parent, generation, dominators, local))
-			return 0;
+			RELEASE_PTR(parent, return 0);
 		continue;
 
 found_dominator:
@@ -66,7 +68,7 @@ static int address_taken(pseudo_t pseudo)
 	FOR_EACH_PTR(pseudo->users, pu) {
 		struct instruction *insn = pu->insn;
 		if (insn->bb && (insn->opcode != OP_LOAD && insn->opcode != OP_STORE))
-			return 1;
+			RELEASE_PTR(pu, return 1);
 	} END_FOR_EACH_PTR(pu);
 	return 0;
 }
@@ -108,11 +110,11 @@ static void simplify_loads(struct basic_block *bb)
 					if (dominance < 0)  {
 						if (dom->opcode == OP_LOAD)
 							continue;
-						goto next_load;
+						RELEASE_PTR(dom, goto next_load);
 					}
 					/* Yeehaa! Found one! */
 					convert_load_instruction(insn, dom->target);
-					goto next_load;
+					RELEASE_PTR(dom, goto next_load);
 				}
 			} END_FOR_EACH_PTR_REVERSE(dom);
 
@@ -166,9 +168,9 @@ static void kill_dominated_stores(struct basic_block *bb)
 				if (dominance) {
 					/* possible partial dominance? */
 					if (dominance < 0)
-						goto next_store;
+						RELEASE_PTR(dom, goto next_store);
 					if (dom->opcode == OP_LOAD)
-						goto next_store;
+						RELEASE_PTR(dom, goto next_store);
 					/* Yeehaa! Found one! */
 					kill_store(dom);
 				}

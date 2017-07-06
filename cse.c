@@ -281,7 +281,7 @@ static int bb_dominates(struct entrypoint *ep, struct basic_block *bb1, struct b
 			continue;
 		parent->generation = generation;
 		if (!bb_dominates(ep, bb1, parent, generation))
-			return 0;
+			RELEASE_PTR(parent, return 0);
 	} END_FOR_EACH_PTR(parent);
 	return 1;
 }
@@ -332,9 +332,9 @@ static struct instruction * try_to_cse(struct entrypoint *ep, struct instruction
 		struct instruction *insn;
 		FOR_EACH_PTR(b1->insns, insn) {
 			if (insn == i1)
-				return cse_one_instruction(i2, i1);
+				RELEASE_PTR(insn, return cse_one_instruction(i2, i1));
 			if (insn == i2)
-				return cse_one_instruction(i1, i2);
+				RELEASE_PTR(insn, return cse_one_instruction(i1, i2));
 		} END_FOR_EACH_PTR(insn);
 		warning(b1->pos, "Whaa? unable to find CSE instructions");
 		return i1;

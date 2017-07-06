@@ -25,13 +25,23 @@
 #define LIST_NODE_NR (29)
 
 struct ptr_list {
-	int nr;
+	unsigned int nr:8;
+	unsigned int deletes:8;
+	unsigned int active:16;
 	struct ptr_list *prev;
 	struct ptr_list *next;
 	void *list[LIST_NODE_NR];
 };
 
 #define ptr_list_empty(x) ((x) == NULL)
+
+//#define DBG_PTR
+#ifdef DBG_PTR
+#include <stdio.h>
+#define DBG(fmt, ...) printf(fmt, ##__VA_ARGS__)
+#else
+#define DBG(fmt, ...)
+#endif
 
 void * undo_ptr_list_last(struct ptr_list **head);
 void * delete_ptr_list_last(struct ptr_list **head);
@@ -44,6 +54,8 @@ extern void concat_ptr_list(struct ptr_list *a, struct ptr_list **b);
 extern void __free_ptr_list(struct ptr_list **);
 extern int ptr_list_size(struct ptr_list *);
 extern int linearize_ptr_list(struct ptr_list *, void **, int);
+extern void die(const char *, ...);
+extern void pack_deleted_ptr_list(struct ptr_list*);
 
 /*
  * Hey, who said that you can't do overloading in C?
@@ -94,6 +106,29 @@ static inline void *last_ptr_list(struct ptr_list *list)
 	}
 	return PTR_ENTRY(list, list->nr-1);
 }
+
+
+#define DO_ACQUIRE_LIST(__list) do {							\
+		__list->active++;							\
+		DBG("%p enter %d %s:%d\n", __list, __list->active, __FILE__, __LINE__);	\
+	} while (0)
+
+
+#define DO_RELEASE_LIST(__list) do {							\
+		DBG("%p exit %d %s:%d\n", __list, __list->active-1, __FILE__, __LINE__);\
+		if (!--__list->active && __list->deletes)				\
+			pack_deleted_ptr_list(__list);					\
+	} while (0)
+
+#if 0
+		__list = (void *)0xf0f0f0f0;						\
+
+#endif
+
+#define RELEASE_PTR(ptr, ...) do {							\
+		DO_RELEASE_LIST(__list##ptr);						\
+		__VA_ARGS__;								\
+	} while (0)
 
 #define PTR_DEREF(__head, idx, PTR_ENTRY) ({						\
 	struct ptr_list *__list = __head;						\
@@ -158,6 +193,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 	CHECK_TYPE(head,ptr);								\
 	if (__head) {									\
 		do { int __nr;								\
+			DO_ACQUIRE_LIST(__list);					\
 			for (__nr = 0; __nr < __list->nr; __nr++) {			\
 				do {							\
 					ptr = PTR_ENTRY(__list,__nr);			\
@@ -167,6 +203,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 					} while (0);					\
 				} while (0);						\
 			}								\
+			DO_RELEASE_LIST(__list);					\
 		} while ((__list = __list->next) != __head);				\
 	}										\
 } while (0)
@@ -179,6 +216,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 		do { int __nr;								\
 			__list = __list->prev;						\
 			__nr = __list->nr;						\
+			DO_ACQUIRE_LIST(__list);					\
 			while (--__nr >= 0) {						\
 				do {							\
 					ptr = PTR_ENTRY(__list,__nr);			\
@@ -189,6 +227,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 					} while (0);					\
 				} while (0);						\
 			}								\
+			DO_RELEASE_LIST(__list);					\
 		} while (__list != __head);						\
 	}										\
 } while (0)
@@ -205,6 +244,7 @@ static inline void *last_ptr_list(struct ptr_list *list)
 			__newlist = __newlist->prev;					\
 			__newnr = __newlist->nr;					\
 	__inside##new:									\
+			DO_ACQUIRE_LIST(__newlist);					\
 			while (--__newnr >= 0) {					\
 				do {							\
 					new = PTR_ENTRY(__newlist,__newnr);		\
@@ -270,6 +310,9 @@ extern void split_ptr_list_head(struct ptr_list *);
 	DO_INSERT_CURRENT(new, ptr, __head##ptr, __list##ptr, __nr##ptr)
 
 #define DO_DELETE_CURRENT(ptr, __head, __list, __nr) do {				\
+	if (__list->active > 1)								\
+		die("%s:%d delete entry %p with %d parent using ",			\
+			       __FILE__, __LINE__, __list, __list->active - 1);		\
 	void **__this = __list->list + __nr;						\
 	void **__last = __list->list + __list->nr - 1;					\
 	while (__this < __last) {							\

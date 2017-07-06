@@ -103,6 +103,7 @@ void split_ptr_list_head(struct ptr_list *head)
 	struct ptr_list *newlist = __alloc_ptrlist(0);
 	struct ptr_list *next = head->next;
 
+	DBG("%p __alloc_ptrlist split %d\n", newlist, newlist->active);
 	old -= nr;
 	head->nr = old;
 	newlist->next = next;
@@ -128,6 +129,7 @@ void **__add_ptr_list(struct ptr_list **listp, void *ptr, unsigned long tag)
 
 	if (!list || (nr = (last = list->prev)->nr) >= LIST_NODE_NR) {
 		struct ptr_list *newlist = __alloc_ptrlist(0);
+		DBG("%p __alloc_ptrlist add %d\n", newlist, newlist->active);
 		if (!list) {
 			newlist->next = newlist;
 			newlist->prev = newlist;
@@ -156,7 +158,7 @@ int delete_ptr_list_entry(struct ptr_list **list, void *entry, int count)
 		if (ptr == entry) {
 			DELETE_CURRENT_PTR(ptr);
 			if (!--count)
-				goto out;
+				RELEASE_PTR(ptr, goto out);
 		}
 	} END_FOR_EACH_PTR(ptr);
 	assert(count <= 0);
@@ -173,7 +175,7 @@ int replace_ptr_list_entry(struct ptr_list **list, void *old_ptr, void *new_ptr,
 		if (ptr==old_ptr) {
 			REPLACE_CURRENT_PTR(ptr, new_ptr);
 			if (!--count)
-				goto out;
+				RELEASE_PTR(ptr, goto out);
 		}
 	}END_FOR_EACH_PTR(ptr);
 	assert(count <= 0);
@@ -246,3 +248,9 @@ void __free_ptr_list(struct ptr_list **listp)
 
 	*listp = NULL;
 }
+
+void pack_deleted_ptr_list(struct ptr_list *list)
+{
+	DBG("pack delete %p\n", list);
+}
+

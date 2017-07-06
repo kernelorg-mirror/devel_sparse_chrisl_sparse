@@ -47,7 +47,7 @@ static int get_phisources(struct instruction *sources[], int nbr, struct instruc
 		if (phi == VOID)
 			continue;
 		if (i >= nbr)
-			return 1;
+			RELEASE_PTR(phi, return 1);
 		def = phi->def;
 		assert(def->opcode == OP_PHISOURCE);
 		sources[i++] = def;
@@ -174,7 +174,7 @@ static int delete_pseudo_user_list_entry(struct pseudo_user_list **list, pseudo_
 		if (pu->userp == entry) {
 			DELETE_CURRENT_PTR(pu);
 			if (!--count)
-				goto out;
+				RELEASE_PTR(pu, goto out);
 		}
 	} END_FOR_EACH_PTR(pu);
 	assert(count <= 0);
@@ -309,7 +309,7 @@ static int dead_insn(struct instruction *insn, pseudo_t *src1, pseudo_t *src2, p
 	struct pseudo_user *pu;
 	FOR_EACH_PTR(insn->target->users, pu) {
 		if (*pu->userp != VOID)
-			return 0;
+			RELEASE_PTR(pu, return 0);
 	} END_FOR_EACH_PTR(pu);
 
 	insn->bb = NULL;
@@ -1138,9 +1138,9 @@ static int simplify_switch(struct instruction *insn)
 	FOR_EACH_PTR(insn->multijmp_list, jmp) {
 		/* Default case */
 		if (jmp->begin > jmp->end)
-			goto found;
+			RELEASE_PTR(jmp, goto found);
 		if (val >= jmp->begin && val <= jmp->end)
-			goto found;
+			RELEASE_PTR(jmp, goto found);
 	} END_FOR_EACH_PTR(jmp);
 	warning(insn->pos, "Impossible case statement");
 	return 0;

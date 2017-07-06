@@ -161,7 +161,7 @@ int pseudo_in_list(struct pseudo_list *list, pseudo_t pseudo)
 	pseudo_t old;
 	FOR_EACH_PTR(list,old) {
 		if (old == pseudo)
-			return 1;
+			RELEASE_PTR(old, return 1);
 	} END_FOR_EACH_PTR(old);   
 	return 0;
 }
@@ -258,7 +258,7 @@ void track_pseudo_liveness(struct entrypoint *ep)
 			struct basic_block *child;
 			FOR_EACH_PTR(bb->children, child) {
 				if (pseudo_in_list(child->needs, def))
-					goto is_used;
+					RELEASE_PTR(child, goto is_used);
 			} END_FOR_EACH_PTR(child);
 			DELETE_CURRENT_PTR(def);
 is_used:
