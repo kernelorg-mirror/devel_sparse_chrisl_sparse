@@ -387,6 +387,9 @@ repeat:
 		}
 	}
 
+	if (repeat_phase & REPEAT_CFG_CLEANUP)
+		kill_unreachable_bbs(ep);
+
 	if (repeat_phase & REPEAT_SYMBOL_CLEANUP)
 		simplify_memops(ep);
 

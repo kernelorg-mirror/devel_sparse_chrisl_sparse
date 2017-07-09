@@ -841,7 +841,7 @@ void kill_unreachable_bbs(struct entrypoint *ep)
 	} END_FOR_EACH_PTR(bb);
 	PACK_PTR_LIST(&ep->bbs);
 
-	repeat_phase &= ~REPEAT_CFG_CLEANUP;
+	repeat_phase |=  REPEAT_CSE ;
 }
 
 static int rewrite_parent_branch(struct basic_block *bb, struct basic_block *old, struct basic_block *new)
