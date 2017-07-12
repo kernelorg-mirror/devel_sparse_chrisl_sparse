@@ -729,12 +729,21 @@ static void simplify_one_symbol(struct entrypoint *ep, struct symbol *sym)
 multi_def:
 complex_def:
 external_visibility:
-	all = 1;
-	FOR_EACH_PTR_REVERSE(pseudo->users, pu) {
-		struct instruction *insn = pu->insn;
-		if (insn->opcode == OP_LOAD)
-			all &= find_dominating_stores(pseudo, insn, ++bb_generation, !mod);
-	} END_FOR_EACH_PTR_REVERSE(pu);
+	{
+		/*
+		 * find_dominating_stores() will modify the pesudo->users list.
+		 * Make a duplicate copy before using it.
+		 */
+		struct pseudo_user_list *users = NULL;
+		all = 1;
+		concat_user_list(pseudo->users, &users);
+		FOR_EACH_PTR_REVERSE(users, pu) {
+			struct instruction *insn = pu->insn;
+			if (insn->opcode == OP_LOAD)
+				all &= find_dominating_stores(pseudo, insn, ++bb_generation, !mod);
+		} END_FOR_EACH_PTR_REVERSE(pu);
+		free_ptr_list(&users);
+	}
 
 	/* If we converted all the loads, remove the stores. They are dead */
 	if (all && !mod) {
