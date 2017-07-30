@@ -227,6 +227,8 @@ struct basic_block {
 	unsigned long generation;
 	int context;
 	struct entrypoint *ep;
+	struct basic_block *idom;	/* immediate dominator */
+	struct basic_block_list *df;	/* dominance frontier */
 	struct basic_block_list *parents; /* sources */
 	struct basic_block_list *children; /* destinations */
 	struct instruction_list *insns;	/* Linear list of instructions */
@@ -326,6 +328,7 @@ struct entrypoint {
 	struct basic_block_list *bbs;
 	struct basic_block *active;
 	struct instruction *entry;
+	int nr;
 };
 
 extern void insert_select(struct basic_block *bb, struct instruction *br, struct instruction *phi, pseudo_t if_true, pseudo_t if_false);

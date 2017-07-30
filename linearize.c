@@ -21,6 +21,7 @@
 #include "linearize.h"
 #include "flow.h"
 #include "target.h"
+#include "dominator.h"
 
 pseudo_t linearize_statement(struct entrypoint *ep, struct statement *stmt);
 pseudo_t linearize_expression(struct entrypoint *ep, struct expression *expr);
@@ -509,7 +510,6 @@ void show_bb(struct basic_block *bb)
 		FOR_EACH_PTR(bb->defines, defines) {
 			printf("  **defines %s **\n", show_pseudo(defines));
 		} END_FOR_EACH_PTR(defines);
-
 		if (bb->parents) {
 			struct basic_block *from;
 			FOR_EACH_PTR(bb->parents, from) {
@@ -525,6 +525,16 @@ void show_bb(struct basic_block *bb)
 					stream_name(to->pos.stream), to->pos.line, to->pos.pos);
 			} END_FOR_EACH_PTR(to);
 		}
+		if (bb->idom)
+			printf("  **idom .L%u\n", bb->idom->nr);
+		if (bb->df) {
+			struct basic_block *df;
+			FOR_EACH_PTR(bb->df, df) {
+				printf("  **df .L%u (%s:%d:%d)**\n", df->nr,
+					stream_name(df->pos.stream), df->pos.line, df->pos.pos);
+			} END_FOR_EACH_PTR(df);
+		}
+
 	}
 
 	FOR_EACH_PTR(bb->insns, insn) {
@@ -674,6 +684,7 @@ void insert_branch(struct basic_block *bb, struct instruction *jmp, struct basic
 		remove_parent(child, bb);
 	} END_FOR_EACH_PTR(child);
 	PACK_PTR_LIST(&bb->children);
+	dominator_valid = 0;
 }
 	
 
@@ -2226,11 +2237,14 @@ static struct entrypoint *linearize_fn(struct symbol *sym, struct symbol *base_t
 		show_entry(ep);
 	}
 
+
 	/*
 	 * Do trivial flow simplification - branches to
 	 * branches, kill dead basicblocks etc
 	 */
 	kill_unreachable_bbs(ep);
+
+	dominator_valid = 0;
 
 	/*
 	 * Turn symbols into pseudos

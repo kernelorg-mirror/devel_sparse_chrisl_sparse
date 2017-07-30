@@ -15,6 +15,7 @@
 #include "expression.h"
 #include "linearize.h"
 #include "flow.h"
+#include "dominator.h"
 
 static int find_dominating_parents(pseudo_t pseudo, struct instruction *insn,
 	struct basic_block *bb, unsigned long generation, struct pseudo_list **dominators,
@@ -186,6 +187,9 @@ next_store:
 void simplify_memops(struct entrypoint *ep)
 {
 	struct basic_block *bb;
+
+	if (!dominator_valid)
+		find_dominace_frontier(ep);
 
 	FOR_EACH_PTR_REVERSE(ep->bbs, bb) {
 		simplify_loads(bb);

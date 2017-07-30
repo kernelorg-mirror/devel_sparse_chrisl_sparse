@@ -17,6 +17,7 @@
 #include "linearize.h"
 #include "flow.h"
 #include "target.h"
+#include "dominator.h"
 
 unsigned long bb_generation;
 
@@ -36,6 +37,7 @@ static int rewrite_branch(struct basic_block *bb,
 	/* We might find new if-conversions or non-dominating CSEs */
 	/* we may also create new dead cycles */
 	repeat_phase |= REPEAT_CSE | REPEAT_CFG_CLEANUP;
+	dominator_valid = 0;
 	*ptr = new;
 	replace_bb_in_list(&bb->children, old, new, 1);
 	remove_bb_from_list(&old->parents, bb, 1);
@@ -1003,6 +1005,7 @@ out:
 		 * Merge the two.
 		 */
 		repeat_phase |= REPEAT_CSE;
+		dominator_valid = 0;
 
 		parent->children = bb->children;
 		bb->children = NULL;
