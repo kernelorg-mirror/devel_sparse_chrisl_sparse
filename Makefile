@@ -12,7 +12,8 @@ OS = linux
 
 
 CC = gcc
-CFLAGS = -O2 -finline-functions -fno-strict-aliasing -g
+OPT = 2
+CFLAGS = -O$(OPT) -finline-functions -fno-strict-aliasing -g
 CFLAGS += -Wall -Wwrite-strings
 ALL_CFLAGS = $(CFLAGS) $(BASIC_CFLAGS)
 DBG_CFLAGS = $(ALL_CFLAGS) -DSPARSE_DEBUG
