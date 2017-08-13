@@ -66,9 +66,9 @@ MAN1DIR=$(MANDIR)/man1
 INCLUDEDIR=$(PREFIX)/include
 PKGCONFIGDIR=$(LIBDIR)/pkgconfig
 
-REL_PROGRAMS := sparse
-PROGRAMS = $(REL_PROGRAMS) test-lexing test-parsing obfuscate compile graph \
-		 test-linearize example test-unssa test-dissect ctags
+REL_PROGRAMS := sparse test-parsing test-linearize
+PROGRAMS = $(REL_PROGRAMS) test-lexing obfuscate compile graph \
+		 example test-unssa test-dissect ctags
 
 LIB_H=    token.h parse.h lib.h symbol.h scope.h expression.h target.h \
 	  linearize.h bitmap.h ident-list.h compat.h flow.h allocate.h \
@@ -93,7 +93,7 @@ ifeq ($(HAVE_LIBXML),yes)
 PROGRAMS += c2xml
 c2xml_EXTRA_LIBS = `$(PKG_CONFIG) --libs libxml-2.0`
 LIBXML_CFLAGS := $(shell $(PKG_CONFIG) --cflags libxml-2.0)
-c2xml.o c2xml.sc debug/c2xml.o debug/c2xml.sc: CFLAGS += $(LIBXML_CFLAGS)
+c2xml.o c2xml.sc dbgbuild/c2xml.o dbgbuild/c2xml.sc: CFLAGS += $(LIBXML_CFLAGS)
 else
 $(warning Your system does not have libxml, disabling c2xml)
 endif
@@ -106,7 +106,7 @@ test-inspect_EXTRA_OBJS := ast-model.o ast-view.o ast-inspect.o
 test-inspect_OBJS := test-inspect.o $(test-inspect_EXTRA_OBJS)
 
 $(test-inspect_OBJS) $(test-inspect_OBJS:.o=.sc) \
-$(addprefix debug/, $(test-inspect_OBJS) $(test-inspect_OBJS:.o=.sc)) : CFLAGS += $(GTK_CFLAGS)
+$(addprefix dbgbuild/, $(test-inspect_OBJS) $(test-inspect_OBJS:.o=.sc)) : CFLAGS += $(GTK_CFLAGS)
 test-inspect_EXTRA_LIBS := $(GTK_LIBS)
 else
 $(warning Your system does not have gtk3/gtk2, disabling test-inspect)
@@ -159,9 +159,15 @@ QUIET_INST_SH = $(Q:@=echo -n  '     INSTALL  ';)
 QUIET_INST    = $(Q:@=@echo -n '     INSTALL  ';)
 
 define INSTALL_EXEC
-	$(QUIET_INST)install -v $1 $(DESTDIR)$2/$1 || exit 1;
+	$(QUIET_INST)install -v $1 $(DESTDIR)$2/$(notdir $1) || exit 1;
 
 endef
+
+define INSTALL_DBG
+	$(QUIET_INST)install -v dbgbuild/$1 $(DESTDIR)$2/$(notdir $1)-dbg || exit 1;
+
+endef
+
 
 define INSTALL_FILE
 	$(QUIET_INST)install -v -m 644 $1 $(DESTDIR)$2/$1 || exit 1;
@@ -178,26 +184,32 @@ SED_PC_CMD = 's|@version@|$(VERSION)|g;		\
 # Allow users to override build settings without dirtying their trees
 -include local.mk
 
-DBG_PROGRAMS := $(addprefix debug/, $(PROGRAMS))
-DBG_LIB_OBJS := $(addprefix debug/, $(LIB_OBJS))
+DBG_PROGRAMS := $(addprefix dbgbuild/, $(PROGRAMS))
+DBG_LIB_OBJS := $(addprefix dbgbuild/, $(LIB_OBJS))
 DBG_LIBS := $(DBG_LIB_FILE)
 REL_OBJS :=  $(LIB_OBJS) $(foreach @F,$(PROGRAMS),$(@F).o $(EXTRA_OBJS))
-DBG_OBJS :=  $(DBG_LIB_OBJS) $(foreach @F,$(PROGRAMS),debug/$(@F).o $(EXTRA_OBJS))
+DBG_OBJS :=  $(DBG_LIB_OBJS) $(foreach @F,$(PROGRAMS),dbgbuild/$(@F).o $(EXTRA_OBJS))
 ALL_OBJS := $(REL_OBJS) $(DBG_OBJS)
-INST_PROGRAMS += $(PROGRAMS) $(DBG_PROGRAMS)
+ALL_PROGRAMS := $(REL_PROGRAMS) $(DBG_PROGRAMS)
 
+INST_PROGRAMS += $(REL_PROGRAMS) \
+		 $(filter-out $(addprefix dbgbuild/,$(REL_PROGRAMS)),$(DBG_PROGRAMS))
 
-all: $(REL_PROGRAMS) $(DBG_PROGRAMS) sparse.pc
+all: $(REL_PROGRAMS) sparse.pc
+
+release: $(PROGRAMS)
+debug: $(DBG_PROGRAMS)
 
 all-installable: $(INST_PROGRAMS) $(LIBS) $(LIB_H) sparse.pc
 
-install: all-installable
+install: all-installable debug
 	$(Q)install -d $(DESTDIR)$(BINDIR)
 	$(Q)install -d $(DESTDIR)$(LIBDIR)
 	$(Q)install -d $(DESTDIR)$(MAN1DIR)
 	$(Q)install -d $(DESTDIR)$(INCLUDEDIR)/sparse
 	$(Q)install -d $(DESTDIR)$(PKGCONFIGDIR)
 	$(foreach f,$(INST_PROGRAMS),$(call INSTALL_EXEC,$f,$(BINDIR)))
+	$(foreach f,$(REL_PROGRAMS),$(call INSTALL_DBG,$f,$(BINDIR)))
 	$(foreach f,$(INST_MAN1),$(call INSTALL_FILE,$f,$(MAN1DIR)))
 	$(foreach f,$(LIBS),$(call INSTALL_FILE,$f,$(LIBDIR)))
 	$(foreach f,$(LIB_H),$(call INSTALL_FILE,$f,$(INCLUDEDIR)/sparse))
@@ -210,12 +222,12 @@ sparse.pc: sparse.pc.in
 compile_EXTRA_OBJS = compile-i386.o
 
 $(foreach @F,$(PROGRAMS),$(eval $(@F): $(EXTRA_OBJS) $(LIBS)))
-$(foreach @F,$(PROGRAMS),$(eval debug/$(@F): $(addprefix debug/, $(EXTRA_OBJS)) $(DBG_LIBS)))
+$(foreach @F,$(PROGRAMS),$(eval dbgbuild/$(@F): $(addprefix dbgbuild/, $(EXTRA_OBJS)) $(DBG_LIBS)))
 
 
 $(PROGRAMS): % : %.o
 	$(QUIET_LINK)$(LD) $(LDFLAGS) -o $@ $^ $(EXTRA_LIBS)
-$(DBG_PROGRAMS): debug/% : debug/%.o
+$(DBG_PROGRAMS): dbgbuild/% : dbgbuild/%.o
 	$(QUIET_LINK)$(LD) $(LDFLAGS) -o $@ $^ $(EXTRA_LIBS)
 
 $(LIB_FILE): $(LIB_OBJS)
@@ -234,17 +246,17 @@ ifneq ($(DEP_FILES),)
 include $(DEP_FILES)
 endif
 
-pre-process.sc debug/pre-process.sc: CHECKER_FLAGS += -Wno-vla
+pre-process.sc dbgbuild/pre-process.sc: CHECKER_FLAGS += -Wno-vla
 
-debug:
-	@mkdir debug
+dbgbuild:
+	@mkdir dbgbuild
 
-debug/%.o: %.c $(LIB_H) | debug
+dbgbuild/%.o: %.c $(LIB_H) | dbgbuild
 	$(QUIET_CC)$(CC) -o $@ -c $(DBG_CFLAGS) $<
 %.o: %.c $(LIB_H)
 	$(QUIET_CC)$(CC) -o $@ -c $(REL_CFLAGS) $<
 
-debug/%.sc: %.c debug/sparse
+dbgbuild/%.sc: %.c dbgbuild/sparse
 	$(QUIET_CHECK) $(CHECKER) $(CHECKER_FLAGS) -c $(DBG_CFLAGS) $<
 %.sc: %.c sparse
 	$(QUIET_CHECK) $(CHECKER) $(CHECKER_FLAGS) -c $(REL_CFLAGS) $<
@@ -255,7 +267,7 @@ selfcheck: dbg-sc
 
 
 clean: clean-check
-	rm -rf debug
+	rm -rf dbgbuild
 	rm -f *.[oa] .*.d *.so $(PROGRAMS) $(SLIB_FILE) pre-process.h sparse.pc version.h
 
 dist:
@@ -265,7 +277,7 @@ dist:
 	fi
 	git archive --format=tar --prefix=sparse-$(VERSION)/ HEAD^{tree} | gzip -9 > sparse-$(VERSION).tar.gz
 
-check: all
+check: all debug
 	$(Q)cd validation && ./test-suite
 
 clean-check:
