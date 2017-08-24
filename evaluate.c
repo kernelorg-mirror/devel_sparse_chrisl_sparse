@@ -906,8 +906,8 @@ static struct symbol *evaluate_logical(struct expression *expr)
 
 	/* the result is int [6.5.13(3), 6.5.14(3)] */
 	expr->ctype = &int_ctype;
-	expr->flags = expr->left->flags & expr->right->flags;
-	expr->flags &= ~(CEF_CONST_MASK | CEF_ADDR);
+	expr->flags = expr->left->flags & expr->right->flags
+			& ~(CEF_CONST_MASK | CEF_ADDR);
 	return &int_ctype;
 }
 
@@ -920,8 +920,8 @@ static struct symbol *evaluate_binop(struct expression *expr)
 
 	/* number op number */
 	if (lclass & rclass & TYPE_NUM) {
-		expr->flags = expr->left->flags & expr->right->flags;
-		expr->flags &= ~CEF_CONST_MASK;
+		expr->flags = expr->left->flags & expr->right->flags
+				& ~CEF_CONST_MASK;
 
 		if ((lclass | rclass) & TYPE_FLOAT) {
 			switch (op) {
@@ -1036,7 +1036,7 @@ static struct symbol *evaluate_compare(struct expression *expr)
 	if (is_safe_type(left->ctype) || is_safe_type(right->ctype))
 		warning(expr->pos, "testing a 'safe expression'");
 
-	expr->flags = left->flags & right->flags & ~CEF_CONST_MASK & ~CEF_ADDR;
+	expr->flags = left->flags & right->flags & ~(CEF_CONST_MASK | CEF_ADDR);
 
 	/* number on number */
 	if (lclass & rclass & TYPE_NUM) {
@@ -1914,12 +1914,11 @@ static struct symbol *evaluate_preop(struct expression *expr)
 		return evaluate_postop(expr);
 
 	case '!':
-		expr->flags = expr->unop->flags & ~CEF_CONST_MASK;
 		/*
 		 * A logical negation never yields an address constant
 		 * [6.6(9)].
 		 */
-		expr->flags &= ~CEF_ADDR;
+		expr->flags = expr->unop->flags & ~(CEF_CONST_MASK | CEF_ADDR);
 
 		if (is_safe_type(ctype))
 			warning(expr->pos, "testing a 'safe expression'");
