@@ -196,10 +196,10 @@ ALL_PROGRAMS := $(REL_PROGRAMS) $(DBG_PROGRAMS)
 INST_PROGRAMS += $(REL_PROGRAMS) \
 		 $(filter-out $(addprefix dbgbuild/,$(REL_PROGRAMS)),$(DBG_PROGRAMS))
 
-all: $(REL_PROGRAMS) sparse.pc
-
+minimal: $(REL_PROGRAMS)
 release: $(PROGRAMS)
 debug: $(DBG_PROGRAMS)
+all: release debug sparse.pc
 
 all-installable: $(INST_PROGRAMS) $(LIBS) $(LIB_H) sparse.pc
 
@@ -278,7 +278,7 @@ dist:
 	fi
 	git archive --format=tar --prefix=sparse-$(VERSION)/ HEAD^{tree} | gzip -9 > sparse-$(VERSION).tar.gz
 
-check: all debug
+check: all
 	$(Q)cd validation && ./test-suite
 
 clean-check:
