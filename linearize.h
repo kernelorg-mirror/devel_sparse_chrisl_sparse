@@ -30,12 +30,10 @@ enum pseudo_type {
 
 struct pseudo {
 	int nr;
+	int size;	/* OP_SETVAL only */
 	enum pseudo_type type;
 	struct pseudo_user_list *users;
-	union {
-		struct ident *ident;
-		int size;	/* OP_SETVAL only */
-	};
+	struct ident *ident;
 	union {
 		struct symbol *sym;
 		struct instruction *def;
